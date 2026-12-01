@@ -8,16 +8,16 @@ Weeks 9-12 and 25-27 build the LLMOps project in its own repo.
 ### Week 1 · Nov 16-22 · Data quality pipeline on real data
 - [x] Repo on GitHub, pre-commit installed
 - [x] Pipeline runs on `fraudTrain.csv`: 1,296,675 rows, 0 dropped, all checks pass
-- [ ] Fraud-rate check (0.1%-5%, limits in `schema.py`) with two tests
-- [ ] Every number in `reports/data_quality.md` explained out loud
+- [x] Fraud-rate check (0.1%-5%, limits in `schema.py`) with two tests
+- [x] Every number in `reports/data_quality.md` explained out loud
 
 ### Week 2 · Nov 23-29 · Model v1
-- [ ] Time-based train/test split; features use nothing from after the transaction
-- [ ] Personal columns (name, street, card number, birth date) kept out of the features
-- [ ] Dummy and logistic baselines, LightGBM champion, compared on PR-AUC
-- [ ] `train.py` runs with one command from a clean clone; saves the model and `metrics.json`
-- [ ] `predict.py` loads the saved model and scores new rows
-- [ ] Decision threshold based on cost, stored in config
+- [x] Time-based train/test split; features use nothing from after the transaction
+- [x] Personal columns (name, street, card number, birth date) kept out of the features
+- [x] Dummy and logistic baselines, LightGBM champion, compared on PR-AUC
+- [x] `train.py` runs with one command from a clean clone; saves the model and `metrics.json`
+- [x] `predict.py` loads the saved model and scores new rows
+- [x] Decision threshold based on cost, stored in config
 
 ### Week 3 · Nov 30-Dec 6 · PyTorch challenger, API and tests
 - [ ] Small PyTorch model, saved and exported to ONNX, compared in the README

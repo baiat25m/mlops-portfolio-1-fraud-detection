@@ -1,0 +1,21 @@
+# Everything about a training run lives here. Change a value, rerun, compare.
+seed: 42
+
+data:
+  clean_path: data/processed/clean.parquet   # written by fraud_detection.data.pipeline
+
+split:
+  valid_from: "2020-01-01"   # train: Jan-Dec 2019 | valid: Jan-Feb 2020
+  test_from: "2020-03-01"    # test: Mar-Jun 2020, only for the final report
+
+models:
+  compare: [dummy, logreg, lightgbm]
+  params:                    # settings per model: each model has its own
+    logreg: {C: 1.0}
+    lightgbm: {n_estimators: 300, learning_rate: 0.05, num_leaves: 31}
+
+costs:
+  false_positive: 5.0        # USD to review one false alarm; a missed fraud costs its amount
+
+output:
+  model_dir: models/latest
