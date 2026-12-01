@@ -8,8 +8,8 @@ Weeks 9-12 and 25-27 build the LLMOps project in its own repo.
 ### Week 1 · Nov 16-22 · Data quality pipeline on real data
 - [x] Repo on GitHub, pre-commit installed
 - [x] Pipeline runs on `fraudTrain.csv`: 1,296,675 rows, 0 dropped, all checks pass
-- [ ] Fraud-rate check (0.1%-5%, limits in `schema.py`) with two tests
-- [ ] Every number in `reports/data_quality.md` explained out loud
+- [x] Fraud-rate check (0.1%-5%, limits in `schema.py`) with two tests
+- [x] Every number in `reports/data_quality.md` explained out loud
 
 ### Week 2 · Nov 23-29 · Model v1
 - [ ] Time-based train/test split; features use nothing from after the transaction
