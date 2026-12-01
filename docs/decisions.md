@@ -3,6 +3,33 @@
 Why things are the way they are. Newest first. Add one every time you choose between two
 reasonable options; these become interview answers.
 
+## 2026-12-01: Three time periods: train, valid, test
+
+**Decision:** train on 2019, choose the champion and its threshold on Jan-Feb 2020, report
+on Mar-Jun 2020.
+**Why:** choosing the model or threshold on the test set tunes to it, and the test score
+stops being honest. A random split would let the model see future fraud patterns.
+
+## 2026-12-01: Features are an allow-list without personal data
+
+**Decision:** `build_features` builds a new table with only the chosen features. Name,
+street, card number and birth date never reach the model; neither do gender or age.
+**Why:** a block-list lets new personal columns slip through. Demographic features add
+privacy and fairness risk for little gain on this data.
+
+## 2026-12-01: The threshold is chosen by cost
+
+**Decision:** pick the threshold with the lowest total cost on valid: a missed fraud costs
+its amount, a false alarm costs $5 (`configs/train.yaml`).
+**Why:** 0.5 is arbitrary. The business cares about money lost, and missed fraud (about
+$500) costs far more than a review, so the model should flag generously.
+
+## 2026-12-01: LightGBM is the champion
+
+**Decision:** LightGBM (valid PR-AUC 0.777) over logistic regression (0.323).
+**Why:** fraud depends on combinations (amount by category, hour by channel). Trees find
+them on their own; a linear model would need them built by hand.
+
 ## 2026-11-02: Fraud detection on the Sparkov credit card dataset
 
 **Decision:** use "Credit Card Transactions Fraud Detection Dataset" (Kaggle, kartik2112).
