@@ -3,7 +3,7 @@
 Flags fraudulent credit card transactions. Built step by step into a tested, containerized,
 monitored and automatically retrained ML service on Kubernetes and AWS.
 
-**Status:** model v1 done. A LightGBM model catches **95% of fraud** on unseen months and
+**Status:** model v1 served as an API. A LightGBM model catches **95% of fraud** on unseen months and
 cuts the cost of fraud on the test period from **$853,720 to $32,387**. Progress by week is in
 [STEPS.md](STEPS.md).
 
@@ -15,6 +15,9 @@ uv run pytest
 uv run python -m fraud_detection.data.pipeline                 # raw CSV -> clean data + report
 uv run python -m fraud_detection.model.train                   # train, compare, save the model
 uv run python -m fraud_detection.model.predict <file.csv>      # score new transactions
+uv run python -m fraud_detection.model.challenger              # PyTorch challenger, ONNX export
+uv run python -m fraud_detection.model.errors                  # which fraud is missed
+uv run uvicorn fraud_detection.api.app:app --reload            # the API: open /docs
 ```
 
 The pipeline needs the data first (see below). It writes `data/processed/clean.parquet`
@@ -74,14 +77,55 @@ No period of the data is used for two jobs.
 | `model/predict.py` | Scores new transactions using only the saved artifact |
 | `configs/train.yaml` | Dates, models, parameters and costs: change the config, not the code |
 
+### PyTorch challenger
+
+A small network (64 and 32 hidden units, 5 epochs) on the same split, features and
+cost-based threshold, exported to ONNX so serving needs only onnxruntime. The ONNX file
+gives the same probabilities as PyTorch (largest difference below 1e-6).
+
+| Model | PR-AUC test | Recall test | Cost of mistakes, test |
+| --- | --- | --- | --- |
+| **LightGBM (champion)** | **0.760** | **95%** | **$32,387** |
+| PyTorch challenger | 0.723 | 85% | $43,949 |
+
+LightGBM stays champion. Which fraud it misses, and what to try next:
+[docs/error-analysis.md](docs/error-analysis.md). In short, the misses are small, in the
+daytime and in rare categories.
+
+## API
+
+```bash
+uv run uvicorn fraud_detection.api.app:app --reload     # then open http://127.0.0.1:8000/docs
+```
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /health` | `200` while the process runs (liveness) |
+| `GET /ready` | `200` once the model is loaded, `503` with the reason if not (readiness) |
+| `POST /predict` | Fraud probability, flag, model name and threshold for one transaction |
+
+The model loads once at startup from `MODEL_DIR` (default `models/latest`). Input is
+validated with Pydantic: wrong types, missing or unknown fields and out-of-range values get
+a `422` naming the field. Predictions reuse `build_features`, so serving can't drift from
+training. Every prediction is logged.
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict -H "content-type: application/json" -d '{
+  "trans_num": "t1", "trans_date_trans_time": "2020-06-21T02:13:00", "amt": 940.5,
+  "category": "shopping_net", "city_pop": 3000,
+  "lat": 40.0, "long": -90.0, "merch_lat": 40.3, "merch_long": -90.2}'
+```
+
 ## Project layout
 
 ```
 src/fraud_detection/data/   data pipeline: load, clean, validate, report
-src/fraud_detection/model/  split, features, evaluate, train, predict
+src/fraud_detection/model/  split, features, evaluate, train, predict, challenger, errors
+src/fraud_detection/api/    the FastAPI service
 configs/                    training config
-tests/                      data quality, feature, evaluation and end-to-end tests
+tests/                      data, model, challenger and API tests
 docs/decisions.md           why things are built the way they are
+docs/error-analysis.md      which fraud the model misses
 STEPS.md                    what gets built each week
 ```
 
