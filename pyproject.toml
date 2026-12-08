@@ -5,6 +5,7 @@ description = "Credit card fraud detection, taken from raw data to a monitored p
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.165.2",
     "lightgbm>=4.7.0",
     "numpy>=2.3",
     "onnx>=1.23.2",
@@ -16,6 +17,7 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "tabulate>=0.10.0",
     "torch>=2.15.0",
+    "uvicorn>=0.56.0",
 ]
 
 [dependency-groups]
