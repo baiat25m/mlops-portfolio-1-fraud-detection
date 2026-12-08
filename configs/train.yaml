@@ -19,3 +19,9 @@ costs:
 
 output:
   model_dir: models/latest
+challenger:                  # the PyTorch network (fraud_detection.model.challenger)
+  hidden: [64, 32]           # two hidden layers
+  epochs: 5
+  batch_size: 2048
+  lr: 0.001
+  output_dir: models/challenger

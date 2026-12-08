@@ -20,10 +20,10 @@ Weeks 9-12 and 25-27 build the LLMOps project in its own repo.
 - [x] Decision threshold based on cost, stored in config
 
 ### Week 3 · Nov 30-Dec 6 · PyTorch challenger, API and tests
-- [ ] Small PyTorch model, saved and exported to ONNX, compared in the README
-- [ ] Written error analysis: which fraud does the model miss?
-- [ ] FastAPI `/predict`, `/health`, `/ready`; input validated with Pydantic
-- [ ] Tests: valid, invalid, missing fields, wrong types, model fails to load
+- [x] Small PyTorch model, saved and exported to ONNX, compared in the README
+- [x] Written error analysis: which fraud does the model miss?
+- [x] FastAPI `/predict`, `/health`, `/ready`; input validated with Pydantic
+- [x] Tests: valid, invalid, missing fields, wrong types, model fails to load
 
 ### Week 4 · Dec 7-13 · Docker and Compose
 - [ ] Multi-stage Dockerfile, non-root user, image size before and after in the README

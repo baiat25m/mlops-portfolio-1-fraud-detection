@@ -3,6 +3,26 @@
 Why things are the way they are. Newest first. Add one every time you choose between two
 reasonable options; these become interview answers.
 
+## 2026-12-08: LightGBM stays champion over the PyTorch challenger
+
+**Decision:** keep LightGBM (test PR-AUC 0.760, cost $32,387) in production; the PyTorch
+network (0.723, $43,949) stays a challenger.
+**Why:** same split, features and threshold method, and it loses on every number. On
+tabular data, gradient-boosted trees are usually stronger without heavy tuning.
+
+## 2026-12-08: Models are exported to ONNX for serving
+
+**Decision:** the challenger is saved as `fraudnet.onnx` and checked against PyTorch.
+**Why:** serving needs only onnxruntime, not PyTorch, so images stay small and the serving
+code doesn't care which framework trained the model.
+
+## 2026-12-08: The API starts even when the model fails to load
+
+**Decision:** a failed load is logged; `/health` stays `200`, `/ready` and `/predict`
+return `503` with the reason.
+**Why:** a crash loop hides the cause. Kubernetes keeps the pod but sends it no traffic,
+and the reason is one request away.
+
 ## 2026-12-01: Three time periods: train, valid, test
 
 **Decision:** train on 2019, choose the champion and its threshold on Jan-Feb 2020, report
