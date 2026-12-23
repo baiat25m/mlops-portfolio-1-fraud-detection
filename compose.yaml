@@ -1,11 +1,39 @@
-# The API plus a Postgres that stores every prediction. We write this together in step 4.
-#   cp .env.example .env   then   docker compose up --build -d
+# The API plus a Postgres that stores every prediction.
 #
-# TODO: services:
-#   api: build from this folder, image fraud-api:latest, port 8000,
-#        DATABASE_URL pointing at the db service (password from ${POSTGRES_PASSWORD}),
-#        start only after db is HEALTHY
-#   db:  postgres:17, user fraud, database fraud, password from .env (fail if missing),
-#        port 5432 on 127.0.0.1 only, a named volume for its data,
-#        healthcheck with pg_isready
-# TODO: volumes: the named volume
+#   cp .env.example .env        # then set a password in .env
+#   docker compose up --build -d
+#   curl localhost:8000/ready
+#   docker compose down         # add -v to also delete the database volume
+
+services:
+  api:
+    build: .
+    image: fraud-api:latest
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://fraud:${POSTGRES_PASSWORD}@db:5432/fraud
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: fraud
+      POSTGRES_DB: fraud
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"   # only this machine, for the Postgres tests and psql
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fraud -d fraud"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  db-data:

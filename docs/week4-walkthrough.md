@@ -24,7 +24,8 @@ week 4:
 
 | | Before | After |
 | --- | --- | --- |
-| Image size | naive: ___ MB | production: ___ MB (fill in from `docker images`) |
+| Image, download size | naive: 525 MB | production: 162 MB (69% smaller) |
+| Image, on disk | naive: 2.14 GB | production: 755 MB (65% smaller) |
 | Python packages installed | 83 (everything, incl. torch + CUDA on Linux) | 31 (serving only) |
 | Serving env on disk, no torch | 487 MB (pyarrow still in main) | 287 MB |
 | Runs as | root | `appuser` (uid 1000) |

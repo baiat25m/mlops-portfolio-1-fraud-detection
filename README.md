@@ -132,10 +132,10 @@ docker compose down                  # -v also deletes the stored predictions
 
 The image needs a trained model in `models/latest/` (it is copied in at build time).
 
-| Image | Size | What changed |
-| --- | --- | --- |
-| `fraud-api:naive` (`docker/naive.Dockerfile`) | TODO MB | full `python:3.12`, one stage, dev tools, root |
-| `fraud-api:latest` (`Dockerfile`) | TODO MB | `python:3.12-slim`, multi-stage, serving dependencies only, non-root |
+| Image | Download size | On disk | What changed |
+| --- | --- | --- | --- |
+| `fraud-api:naive` (`docker/naive.Dockerfile`) | 525 MB | 2.14 GB | full `python:3.12`, one stage, dev tools, root |
+| `fraud-api:latest` (`Dockerfile`) | **162 MB** | **755 MB** | `python:3.12-slim`, multi-stage, serving dependencies only, non-root |
 
 - **Multi-stage:** uv and the build steps stay in the builder; the runtime stage gets only
   the finished virtual environment, `libgomp1` (LightGBM needs it on Linux) and the model.
