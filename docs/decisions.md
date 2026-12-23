@@ -3,6 +3,33 @@
 Why things are the way they are. Newest first. Add one every time you choose between two
 reasonable options; these become interview answers.
 
+## 2026-12-12: Training-only libraries live in a `train` dependency group
+
+**Decision:** torch, onnx, onnxruntime, onnxscript, tabulate and pyarrow moved to
+`[dependency-groups] train`. Local `uv sync` installs them (default groups); the image runs
+`uv sync --no-default-groups`.
+**Why:** the API never imports them. torch alone is over 500 MB (plus CUDA on Linux), and
+every extra package is more to download, scan and patch.
+
+## 2026-12-12: The model is copied into the image
+
+**Decision:** `models/latest/` is baked in at build time; `MODEL_DIR` can still point elsewhere.
+**Why:** one image = one model version, easy to roll back by tag. Loading from a model
+registry or S3 at startup comes later (MLflow, AWS weeks).
+
+## 2026-12-12: Storing a prediction never blocks it
+
+**Decision:** if Postgres is down, `/predict` still answers; the error is logged, `/ready`
+shows `database: error`, `/stats` returns `503`.
+**Why:** the business needs the fraud score now; the audit log is important but secondary.
+A failing log has to be visible, not silent, so it shows in `/ready` and the logs.
+
+## 2026-12-12: The full request is stored as JSONB
+
+**Decision:** each row keeps the main fields as columns plus the whole request as JSONB.
+**Why:** columns make common queries easy; the full request lets later weeks replay
+predictions, check drift and join with fraud labels when they arrive.
+
 ## 2026-12-08: LightGBM stays champion over the PyTorch challenger
 
 **Decision:** keep LightGBM (test PR-AUC 0.760, cost $32,387) in production; the PyTorch

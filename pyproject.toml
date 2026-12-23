@@ -8,15 +8,10 @@ dependencies = [
     "fastapi>=0.165.2",
     "lightgbm>=4.7.0",
     "numpy>=2.3",
-    "onnx>=1.23.2",
-    "onnxruntime>=1.32.0",
-    "onnxscript>=0.7.2",
     "pandas>=3.0",
-    "pyarrow>=21.0",
+    "psycopg[binary]>=3.3.10",
     "pyyaml>=6.0.3",
     "scikit-learn>=1.9.1",
-    "tabulate>=0.10.0",
-    "torch>=2.15.0",
     "uvicorn>=0.56.0",
 ]
 
@@ -26,6 +21,14 @@ dev = [
     "pre-commit>=4.0",
     "pytest>=8.4",
     "ruff>=0.13",
+]
+train = [
+    "onnx>=1.23.2",
+    "onnxruntime>=1.32.0",
+    "onnxscript>=0.7.2",
+    "pyarrow>=26.0.1",
+    "tabulate>=0.10.0",
+    "torch>=2.15.0",
 ]
 
 [build-system]
@@ -44,3 +47,6 @@ select = ["E", "F", "I", "B", "UP", "N"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.uv]
+default-groups = ["dev", "train"]

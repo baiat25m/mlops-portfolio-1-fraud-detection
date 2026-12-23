@@ -1,5 +1,6 @@
 """API tests: valid input, invalid input, missing fields, wrong types, model fails to load."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -88,3 +89,31 @@ def test_model_fails_to_load(tmp_path):
         assert ready.status_code == 503  # ...but not ready
         assert "no-model-here" in ready.json()["reason"]
         assert client.post("/predict", json=VALID).status_code == 503
+
+
+def test_stats_disabled_without_database(client):
+    response = client.get("/stats")
+    assert response.status_code == 503
+    assert client.get("/ready").json()["database"] == "disabled"
+
+
+def test_database_down_does_not_stop_predictions(trained_model_dir):
+    # nothing listens on port 1: the log fails, the prediction must still succeed
+    app = create_app(Path(trained_model_dir), database_url="postgresql://x@localhost:1/x")
+    with TestClient(app) as client:
+        assert client.get("/ready").json()["database"].startswith("error")
+        assert client.post("/predict", json=VALID).status_code == 200
+        assert client.get("/stats").status_code == 503
+
+
+@pytest.mark.skipif(
+    not os.environ.get("TEST_DATABASE_URL"), reason="set TEST_DATABASE_URL to run Postgres tests"
+)
+def test_predictions_are_logged(trained_model_dir):
+    app = create_app(Path(trained_model_dir), database_url=os.environ["TEST_DATABASE_URL"])
+    with TestClient(app) as client:
+        assert client.get("/ready").json()["database"] == "connected"
+        before = client.get("/stats").json()["predictions_logged"]
+        client.post("/predict", json=VALID)
+        client.post("/predict", json={**VALID, "amt": -1})  # rejected: must not be logged
+        assert client.get("/stats").json()["predictions_logged"] == before + 1

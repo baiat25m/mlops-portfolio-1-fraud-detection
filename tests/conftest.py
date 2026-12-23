@@ -3,6 +3,13 @@
 pytest loads this file automatically, so every test file can use these fixtures by name.
 """
 
+import os
+
+# One OpenMP thread for the whole test run. torch, scikit-learn and LightGBM each bring their own
+# OpenMP library; on macOS two copies in one process can crash (segfault) or freeze when they run
+# in parallel. Tests use tiny data, so one thread costs nothing. Must run before those imports.
+os.environ["OMP_NUM_THREADS"] = "1"
+
 import numpy as np
 import pandas as pd
 import pytest

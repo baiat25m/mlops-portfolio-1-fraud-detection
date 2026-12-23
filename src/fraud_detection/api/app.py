@@ -6,8 +6,10 @@
 GET  /health   is the process alive? (always 200 while it runs)
 GET  /ready    is the model loaded? (200 ready, 503 not ready)
 POST /predict  score one transaction
+GET  /stats    how many predictions are logged (needs DATABASE_URL)
 
 The model is loaded once at startup from MODEL_DIR (default models/latest), never per request.
+If DATABASE_URL is set, every prediction is also saved in Postgres (api/store.py).
 """
 
 import json
@@ -23,6 +25,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from fraud_detection.api.store import PredictionStore
 from fraud_detection.data import schema
 from fraud_detection.model.features import build_features
 
@@ -66,8 +69,10 @@ def load_artifact(model_dir: Path) -> tuple[object, dict]:
     return pipeline, metadata
 
 
-def create_app(model_dir: Path | None = None) -> FastAPI:
+def create_app(model_dir: Path | None = None, database_url: str | None = None) -> FastAPI:
     model_dir = model_dir or Path(os.getenv("MODEL_DIR", "models/latest"))
+    database_url = database_url or os.getenv("DATABASE_URL")
+    store = PredictionStore(database_url) if database_url else None
     state: dict = {}
 
     @asynccontextmanager
@@ -78,6 +83,16 @@ def create_app(model_dir: Path | None = None) -> FastAPI:
         except Exception as exc:  # the service still starts, so /health works and /ready says why
             state["error"] = f"model not loaded from {model_dir}: {exc}"
             logger.error(state["error"])
+        if store:
+            try:
+                store.init_schema()
+                state["database"] = "connected"
+                logger.info("prediction logging to Postgres is on")
+            except Exception as exc:  # scoring still works; /ready reports the problem
+                state["database"] = f"error: {exc}"
+                logger.error("database unavailable: %s", exc)
+        else:
+            state["database"] = "disabled"
         yield
 
     app = FastAPI(title="Fraud detection", lifespan=lifespan)
@@ -92,7 +107,11 @@ def create_app(model_dir: Path | None = None) -> FastAPI:
             return JSONResponse(
                 status_code=503, content={"status": "not ready", "reason": state.get("error")}
             )
-        return {"status": "ready", "model": state["metadata"]["model_name"]}
+        return {
+            "status": "ready",
+            "model": state["metadata"]["model_name"],
+            "database": state["database"],
+        }
 
     @app.post("/predict", response_model=Prediction)
     def predict(transaction: Transaction) -> Prediction:
@@ -109,6 +128,11 @@ def create_app(model_dir: Path | None = None) -> FastAPI:
             model_name=metadata["model_name"],
             threshold=metadata["threshold"],
         )
+        if store:
+            try:
+                store.save(transaction.model_dump(mode="json"), proba, result.is_flagged, metadata)
+            except Exception as exc:  # never fail a prediction because the log is down
+                logger.error("could not log prediction %s: %s", result.trans_num, exc)
         logger.info(
             "predict trans_num=%s amt=%.2f category=%s proba=%.4f flagged=%s model=%s",
             result.trans_num,
@@ -119,6 +143,15 @@ def create_app(model_dir: Path | None = None) -> FastAPI:
             result.model_name,
         )
         return result
+
+    @app.get("/stats")
+    def stats() -> dict:
+        if not store:
+            raise HTTPException(status_code=503, detail="prediction logging is disabled")
+        try:
+            return {"predictions_logged": store.count()}
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"database unavailable: {exc}") from exc
 
     return app
 
