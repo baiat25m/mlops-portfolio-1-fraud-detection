@@ -1,37 +1,56 @@
 # Production image for the fraud API: multi-stage, slim, non-root, serving dependencies only.
-# Fill in each TODO. Build from the repo root:  docker build -t fraud-api .
+#
+#   docker build -t fraud-api .
+#   docker run --rm -p 8000:8000 fraud-api
+#
+# Needs models/latest/ in the build context: train first (uv run python -m fraud_detection.model.train).
 
-# ================= stage 1: builder =================
-# TODO 1: base image python:3.12-slim, and name this stage "builder"
+# ---------- stage 1: builder (has uv, builds the virtual environment) ----------
+FROM python:3.12-slim AS builder
 
-# TODO 2: copy the uv binary out of the image ghcr.io/astral-sh/uv:0.13.14 (file /uv) into /bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /bin/uv
 
-# TODO 3: set four ENV variables:
-#   UV_COMPILE_BYTECODE=1  UV_LINK_MODE=copy  UV_PYTHON_DOWNLOADS=never  UV_PROJECT_ENVIRONMENT=/venv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/venv
 
-# TODO 4: working directory /build
+WORKDIR /build
 
-# TODO 5: copy ONLY pyproject.toml and uv.lock, then install the dependencies (not our code):
-#   uv sync --frozen --no-default-groups --no-install-project
+# Dependencies first: this layer is reused until pyproject.toml or uv.lock changes.
+# --no-default-groups: no dev, no train group, so no torch, no pyarrow, no pytest.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-default-groups --no-install-project
 
-# TODO 6: copy README.md and src/, then install our package for real:
-#   uv sync --frozen --no-default-groups --no-editable
+# Then our code, installed as a normal package (not editable: /build is not copied over).
+COPY README.md ./
+COPY src/ src/
+RUN uv sync --frozen --no-default-groups --no-editable
 
+# ---------- stage 2: runtime (only what is needed to run) ----------
+FROM python:3.12-slim
 
-# ================= stage 2: runtime =================
-# TODO 7: a fresh python:3.12-slim
+# LightGBM needs the OpenMP runtime on Linux; its wheel does not include it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
 
-# TODO 8: install libgomp1 with apt in ONE RUN (update, install --no-install-recommends, clean lists)
+RUN useradd --create-home --uid 1000 appuser
 
-# TODO 9: create a user "appuser" with uid 1000 and a home folder
+COPY --from=builder /venv /venv
+# --chown: the app does not run as root, so it must own the model files to be sure it can read them.
+COPY --chown=appuser:appuser models/latest/ /srv/models/latest/
 
-# TODO 10: copy /venv from the builder stage, and models/latest/ to /srv/models/latest/
+ENV PATH="/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    MODEL_DIR=/srv/models/latest
 
-# TODO 11: ENV: put /venv/bin first on PATH, PYTHONUNBUFFERED=1, MODEL_DIR=/srv/models/latest
+USER appuser
+WORKDIR /home/appuser
+EXPOSE 8000
 
-# TODO 12: switch to appuser, workdir /home/appuser, document port 8000
+# /ready, not /health: the container is healthy only when the model is loaded.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
 
-# TODO 13: HEALTHCHECK every 10s that calls http://127.0.0.1:8000/ready with python's urllib
-#          (slim has no curl)
-
-# TODO 14: start uvicorn: app fraud_detection.api.app:app, host 0.0.0.0, port 8000 (exec form)
+CMD ["uvicorn", "fraud_detection.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

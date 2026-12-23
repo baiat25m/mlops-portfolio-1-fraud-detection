@@ -1,5 +1,21 @@
-# TODO: list what must NOT be sent to Docker as build context. Think about:
-#   - git history, the local venv, caches (__pycache__, .pytest_cache, .ruff_cache)
-#   - secrets (.env and .env.*)
-#   - big or unneeded folders: data/, reports/, mlruns/, docs/, tests/
-#   - models: ignore every model folder EXCEPT models/latest/ (hint: a line starting with !)
+# Only send what the images need. Everything below stays out of the build context.
+.git
+.venv
+**/__pycache__
+**/*.py[oc]
+.pytest_cache
+.ruff_cache
+.DS_Store
+
+# Secrets never go into an image
+.env
+.env.*
+
+# Big or not needed to serve
+data/
+reports/
+mlruns/
+models/*
+!models/latest/
+docs/
+tests/
