@@ -2,7 +2,9 @@
 
 import os
 from pathlib import Path
+from unittest.mock import MagicMock
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -104,6 +106,18 @@ def test_database_down_does_not_stop_predictions(trained_model_dir):
         assert client.get("/ready").json()["database"].startswith("error")
         assert client.post("/predict", json=VALID).status_code == 200
         assert client.get("/stats").status_code == 503
+
+
+def test_ready_reports_database_lost_after_startup(trained_model_dir, monkeypatch):
+    connect = MagicMock()  # stands in for Postgres: works at startup, goes down later
+    monkeypatch.setattr("fraud_detection.api.store.psycopg.connect", connect)
+    app = create_app(Path(trained_model_dir), database_url="postgresql://x@db/x")
+    with TestClient(app) as client:
+        assert client.get("/ready").json()["database"] == "connected"
+        connect.side_effect = psycopg.OperationalError("database is down")
+        response = client.get("/ready")
+        assert response.status_code == 200  # it can still score, so it stays ready
+        assert response.json()["database"] == "error: database is down"
 
 
 @pytest.mark.skipif(

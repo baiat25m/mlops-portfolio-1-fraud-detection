@@ -30,7 +30,7 @@ week 4:
 | Serving env on disk, no torch | 487 MB (pyarrow still in main) | 287 MB |
 | Runs as | root | `appuser` (uid 1000) |
 | Predictions stored | only in the logs | Postgres, with the full request |
-| Tests | 47 | 53 + 5 integration (skipped without Postgres / Compose) |
+| Tests | 47 | 54 + 5 integration (skipped without Postgres / Compose) |
 
 ---
 
@@ -144,7 +144,7 @@ USER appuser
 - The model is baked in (decision record). It must exist before you build: train first.
 
 ```dockerfile
-HEALTHCHECK ... CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+HEALTHCHECK ... CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
 CMD ["uvicorn", "fraud_detection.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 - slim has no curl, so the check uses Python's standard library. `urlopen` raises on a 503,
@@ -243,7 +243,7 @@ db:
 
 | File | Runs against | Skipped unless |
 | --- | --- | --- |
-| `tests/test_api.py` (+2 tests) | TestClient, no DB / a DB that's down | never |
+| `tests/test_api.py` (+3 tests) | TestClient, no DB / DB down / DB lost after startup | never |
 | `tests/test_api.py::test_predictions_are_logged` | TestClient + real Postgres | `TEST_DATABASE_URL` |
 | `tests/test_store.py` (3 tests) | real Postgres | `TEST_DATABASE_URL` |
 | `tests/integration/test_compose.py` (5 tests) | real HTTP to the Compose stack | `FRAUD_API_URL` |
@@ -256,7 +256,14 @@ db:
 - Why skip instead of fail: `uv run pytest` must stay fast and work without Docker. CI
   (week 6) will start Compose and set the variables.
 
-Verified in the sandbox before you got it: all 53 tests (Postgres ones included) pass
+### The bug we found by breaking it
+With all tests green, `docker compose stop db` showed `/ready` still answering `connected`.
+The status was saved once at startup and never checked again. Fix: `store.ping()` on every
+`/ready` call, with `connect_timeout=2` so a hanging database can't hang the API. The
+regression test makes the database work at startup and fail later. Lesson: test what happens
+when a dependency dies *while the service runs*, not only when it's missing at the start.
+
+Verified in the sandbox before you got it: all 54 tests (Postgres ones included) pass
 against a real Postgres, and the 5 integration tests pass against the API running from the
 serving-only install (no torch, no pyarrow). The one thing not run there is `docker build`
 itself, because the sandbox can't pull images. Your Mac is the first real build.

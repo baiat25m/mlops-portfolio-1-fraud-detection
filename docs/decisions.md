@@ -3,6 +3,13 @@
 Why things are the way they are. Newest first. Add one every time you choose between two
 reasonable options; these become interview answers.
 
+## 2026-12-23: `/ready` asks the database on every call
+
+**Decision:** `/ready` pings Postgres each time (2-second limit) instead of repeating what it
+saw at startup. A lost database is reported, but the status stays `200`.
+**Why:** stopping Postgres while the API was running showed `/ready` still saying `connected`.
+The status stays `200` because the API can still score; a `503` would stop all traffic to it.
+
 ## 2026-12-12: Training-only libraries live in a `train` dependency group
 
 **Decision:** torch, onnx, onnxruntime, onnxscript, tabulate and pyarrow moved to

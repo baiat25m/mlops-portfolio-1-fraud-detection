@@ -33,9 +33,18 @@ class PredictionStore:
     def __init__(self, url: str):
         self.url = url
 
+    def _connect(self) -> psycopg.Connection:
+        # give up after 2 seconds: a database that hangs must not hang the API
+        return psycopg.connect(self.url, connect_timeout=2)
+
     def init_schema(self) -> None:
-        with psycopg.connect(self.url) as conn:
+        with self._connect() as conn:
             conn.execute(SCHEMA)
+
+    def ping(self) -> None:
+        """Raise if the database can't be reached or the table is missing."""
+        with self._connect() as conn:
+            conn.execute("SELECT 1 FROM predictions LIMIT 1")
 
     def save(self, request: dict, fraud_proba: float, is_flagged: bool, metadata: dict) -> None:
         values = (
@@ -48,9 +57,9 @@ class PredictionStore:
             metadata["threshold"],
             Jsonb(request),
         )
-        with psycopg.connect(self.url) as conn:  # commits when the block ends
+        with self._connect() as conn:  # commits when the block ends
             conn.execute(INSERT, values)
 
     def count(self) -> int:
-        with psycopg.connect(self.url) as conn:
+        with self._connect() as conn:
             return conn.execute("SELECT count(*) FROM predictions").fetchone()[0]

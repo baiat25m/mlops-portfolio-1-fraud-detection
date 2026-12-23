@@ -86,16 +86,22 @@ def create_app(model_dir: Path | None = None, database_url: str | None = None) -
         if store:
             try:
                 store.init_schema()
-                state["database"] = "connected"
                 logger.info("prediction logging to Postgres is on")
             except Exception as exc:  # scoring still works; /ready reports the problem
-                state["database"] = f"error: {exc}"
                 logger.error("database unavailable: %s", exc)
-        else:
-            state["database"] = "disabled"
         yield
 
     app = FastAPI(title="Fraud detection", lifespan=lifespan)
+
+    def database_status() -> str:
+        """Asked on every call: the database can go down long after startup."""
+        if not store:
+            return "disabled"
+        try:
+            store.ping()
+            return "connected"
+        except Exception as exc:
+            return f"error: {exc}"
 
     @app.get("/health")
     def health() -> dict:
@@ -110,7 +116,7 @@ def create_app(model_dir: Path | None = None, database_url: str | None = None) -
         return {
             "status": "ready",
             "model": state["metadata"]["model_name"],
-            "database": state["database"],
+            "database": database_status(),
         }
 
     @app.post("/predict", response_model=Prediction)
