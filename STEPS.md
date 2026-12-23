@@ -26,9 +26,9 @@ Weeks 9-12 and 25-27 build the LLMOps project in its own repo.
 - [x] Tests: valid, invalid, missing fields, wrong types, model fails to load
 
 ### Week 4 · Dec 7-13 · Docker and Compose
-- [ ] Multi-stage Dockerfile, non-root user, image size before and after in the README
-- [ ] Compose: API plus Postgres logging every prediction
-- [ ] Integration tests run against the Compose services
+- [x] Multi-stage Dockerfile, non-root user, image size before and after in the README
+- [x] Compose: API plus Postgres logging every prediction
+- [x] Integration tests run against the Compose services
 
 ### Week 5 · Dec 14-20 · Monitoring and load testing
 - [ ] Metrics: requests, latency histogram, score distribution, model version

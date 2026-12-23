@@ -3,7 +3,7 @@
 Flags fraudulent credit card transactions. Built step by step into a tested, containerized,
 monitored and automatically retrained ML service on Kubernetes and AWS.
 
-**Status:** model v1 served as an API. A LightGBM model catches **95% of fraud** on unseen months and
+**Status:** model v1 served as an API in Docker, every prediction stored in Postgres. A LightGBM model catches **95% of fraud** on unseen months and
 cuts the cost of fraud on the test period from **$853,720 to $32,387**. Progress by week is in
 [STEPS.md](STEPS.md).
 
@@ -18,6 +18,7 @@ uv run python -m fraud_detection.model.predict <file.csv>      # score new trans
 uv run python -m fraud_detection.model.challenger              # PyTorch challenger, ONNX export
 uv run python -m fraud_detection.model.errors                  # which fraud is missed
 uv run uvicorn fraud_detection.api.app:app --reload            # the API: open /docs
+docker compose up --build -d                                   # API + Postgres in containers
 ```
 
 The pipeline needs the data first (see below). It writes `data/processed/clean.parquet`
@@ -103,11 +104,14 @@ uv run uvicorn fraud_detection.api.app:app --reload     # then open http://127.0
 | `GET /health` | `200` while the process runs (liveness) |
 | `GET /ready` | `200` once the model is loaded, `503` with the reason if not (readiness) |
 | `POST /predict` | Fraud probability, flag, model name and threshold for one transaction |
+| `GET /stats` | How many predictions are stored (`503` when `DATABASE_URL` is not set) |
 
 The model loads once at startup from `MODEL_DIR` (default `models/latest`). Input is
 validated with Pydantic: wrong types, missing or unknown fields and out-of-range values get
 a `422` naming the field. Predictions reuse `build_features`, so serving can't drift from
-training. Every prediction is logged.
+training. Every prediction is logged, and when `DATABASE_URL` is set it is also stored in
+Postgres with the full request (`api/store.py`). If the database is down, predictions still
+work: the failure is logged and `/ready` shows it.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/predict -H "content-type: application/json" -d '{
@@ -116,14 +120,43 @@ curl -X POST http://127.0.0.1:8000/predict -H "content-type: application/json" -
   "lat": 40.0, "long": -90.0, "merch_lat": 40.3, "merch_long": -90.2}'
 ```
 
+## Docker and Compose
+
+```bash
+cp .env.example .env                 # set POSTGRES_PASSWORD; .env is never committed
+docker compose up --build -d         # api on :8000, Postgres on 127.0.0.1:5432
+curl localhost:8000/ready            # {"status":"ready","model":"lightgbm","database":"connected"}
+FRAUD_API_URL=http://localhost:8000 uv run pytest tests/integration -v
+docker compose down                  # -v also deletes the stored predictions
+```
+
+The image needs a trained model in `models/latest/` (it is copied in at build time).
+
+| Image | Download size | On disk | What changed |
+| --- | --- | --- | --- |
+| `fraud-api:naive` (`docker/naive.Dockerfile`) | 525 MB | 2.14 GB | full `python:3.12`, one stage, dev tools, root |
+| `fraud-api:latest` (`Dockerfile`) | **162 MB** | **755 MB** | `python:3.12-slim`, multi-stage, serving dependencies only, non-root |
+
+- **Multi-stage:** uv and the build steps stay in the builder; the runtime stage gets only
+  the finished virtual environment, `libgomp1` (LightGBM needs it on Linux) and the model.
+- **Serving dependencies only:** torch, onnx and pyarrow are in the `train` group, so the
+  image doesn't carry them (torch alone is over 500 MB, plus CUDA libraries on Linux).
+- **Non-root:** the API runs as `appuser`. The health check calls `/ready`, so the container
+  is healthy only once the model is loaded.
+- **Compose:** the API waits for Postgres to pass `pg_isready`; data lives in the `db-data`
+  volume. The password comes from `.env`, never from the image or git.
+
 ## Project layout
 
 ```
 src/fraud_detection/data/   data pipeline: load, clean, validate, report
 src/fraud_detection/model/  split, features, evaluate, train, predict, challenger, errors
-src/fraud_detection/api/    the FastAPI service
+src/fraud_detection/api/    the FastAPI service and the Postgres prediction store
 configs/                    training config
-tests/                      data, model, challenger and API tests
+tests/                      data, model, challenger, API and Postgres tests
+tests/integration/          tests against the running Compose stack
+Dockerfile                  production image; docker/naive.Dockerfile is the "before"
+compose.yaml                API + Postgres
 docs/decisions.md           why things are built the way they are
 docs/error-analysis.md      which fraud the model misses
 STEPS.md                    what gets built each week
@@ -131,7 +164,11 @@ STEPS.md                    what gets built each week
 
 ## Development
 
+`uv sync` installs everything (`dev` and `train` groups). The Docker image installs only the
+main dependencies.
+
 ```bash
 uv run pre-commit install      # ruff runs on every commit
 uv run ruff check . && uv run ruff format .
+TEST_DATABASE_URL=postgresql://fraud:<password>@localhost:5432/fraud uv run pytest   # + Postgres tests
 ```
